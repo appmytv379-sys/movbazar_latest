@@ -255,20 +255,27 @@ async def process_single_movie(session, url, raw_movie_data, category_name, sema
              return None
 
 async def find_dynamic_api_base(session, html):
-    api_base_match = re.search(r'(https://moviesbazar-api-[a-zA-Z0-9-]+\.vercel\.app)', html)
-    if api_base_match:
-        return api_base_match.group(1)
+    patterns = [
+        r'(https://[a-zA-Z0-9-]+\.moviesbazar\.media)',
+        r'(https://moviesbazar-api-[a-zA-Z0-9-]+\.vercel\.app)'
+    ]
+    
+    for pat in patterns:
+        match = re.search(pat, html)
+        if match:
+            return match.group(1)
 
     js_files = re.findall(r'src="(/\_next/static/[^"]+\.js)"', html)
     for js_path in js_files:
         js_url = f"https://www.moviesbazar.tv{js_path}"
         js_res = await fetch_url_async(session, js_url)
         if not js_res['error'] and js_res['code'] == 200:
-            match = re.search(r'(https://moviesbazar-api-[a-zA-Z0-9-]+\.vercel\.app)', js_res['data'])
-            if match:
-                return match.group(1)
+            for pat in patterns:
+                match = re.search(pat, js_res['data'])
+                if match:
+                    return match.group(1)
 
-    return "https://moviesbazar-api-v18.vercel.app"
+    return "https://server.moviesbazar.media"
 
 async def scrape_category_async(base_cat_url, session):
     category_name = get_category_name(base_cat_url)
