@@ -17,26 +17,26 @@ class Colors:
     ENDC = '\033[0m'
     BOLD = '\033[1m'
 
+SITE_BASE = "https://www.moviesbazar.media"
+
 def get_random_headers():
     user_agents = [
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/122.0"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
     ]
     
     return {
         "User-Agent": random.choice(user_agents),
-        "Accept": "application/json, text/plain, */*",
+        "Accept": "*/*",
         "Accept-Language": "en-US,en;q=0.9",
         "Accept-Encoding": "gzip, deflate",
-        "Referer": "https://www.moviesbazar.tv/",
-        "Origin": "https://www.moviesbazar.tv",
+        "Referer": f"{SITE_BASE}/",
+        "Origin": SITE_BASE,
+        "Sec-Fetch-Dest": "empty",
         "Sec-Fetch-Mode": "cors",
-        "Sec-Fetch-Site": "cross-site",
-        "Connection": "keep-alive"
+        "Sec-Fetch-Site": "same-site"
     }
 
 def log(msg, color=Colors.ENDC, symbol="*"):
@@ -180,8 +180,8 @@ def format_movie_data(raw_data, parsed_details, stremio_data, detail_html, categ
 
     slider_url = parsed_details.get('backdrop') or raw_data.get('backdrop') or stremio_data.get('background') or poster_url
     
-    if poster_url and poster_url.startswith('/'): poster_url = "https://www.moviesbazar.tv" + poster_url
-    if slider_url and slider_url.startswith('/'): slider_url = "https://www.moviesbazar.tv" + slider_url
+    if poster_url and poster_url.startswith('/'): poster_url = SITE_BASE + poster_url
+    if slider_url and slider_url.startswith('/'): slider_url = SITE_BASE + slider_url
 
     storyline = parsed_details.get('storyline') or raw_data.get('storyline') or stremio_data.get('description') or "No storyline available."
     storyline = re.sub(r'<[^>]+>', '', str(storyline)).strip() 
@@ -205,13 +205,13 @@ def format_movie_data(raw_data, parsed_details, stremio_data, detail_html, categ
         "streamType": "live_fetch",
         "title": title,
         "headers": {
-            "referer": "https://www.moviesbazar.tv/",
-            "origin": "https://www.moviesbazar.tv",
+            "referer": f"{SITE_BASE}/",
+            "origin": SITE_BASE,
             "user_agent": fetch_headers.get("User-Agent", ""),
             "sec-ch-ua-platform": "\"Windows\"",
             "sec-fetch-dest": "empty",
             "sec-fetch-mode": "cors",
-            "sec-fetch-site": "cross-site"
+            "sec-fetch-site": "same-site"
         }
     }
 
@@ -262,17 +262,17 @@ async def find_dynamic_api_base(session, html):
     
     for pat in patterns:
         match = re.search(pat, html)
-        if match:
+        if match and "www." not in match.group(1):
             return match.group(1)
 
     js_files = re.findall(r'src="(/\_next/static/[^"]+\.js)"', html)
     for js_path in js_files:
-        js_url = f"https://www.moviesbazar.tv{js_path}"
+        js_url = f"{SITE_BASE}{js_path}"
         js_res = await fetch_url_async(session, js_url)
         if not js_res['error'] and js_res['code'] == 200:
             for pat in patterns:
                 match = re.search(pat, js_res['data'])
-                if match:
+                if match and "www." not in match.group(1):
                     return match.group(1)
 
     return "https://server.moviesbazar.media"
@@ -333,7 +333,7 @@ async def scrape_category_async(base_cat_url, session):
                 if not m_id: continue
                 title_slug = generate_slug(movie.get('title'))
                 m_type = movie.get('type', 'movie')
-                movie_url = f"https://www.moviesbazar.tv/watch/{m_type}/{title_slug}/{m_id}"
+                movie_url = f"{SITE_BASE}/watch/{m_type}/{title_slug}/{m_id}"
                 
                 if movie_url not in unique_links:
                     unique_links[movie_url] = movie
@@ -384,12 +384,12 @@ async def scrape_category_async(base_cat_url, session):
 
 async def main():
     target_categories = [
-        "https://www.moviesbazar.tv/browse/recently-added",
-        "https://www.moviesbazar.tv/browse/latest/hollywood",
-        "https://www.moviesbazar.tv/browse/latest/bollywood",
-        "https://www.moviesbazar.tv/browse/listings/trending-content",
-        "https://www.moviesbazar.tv/browse/top-rated",
-        "https://www.moviesbazar.tv/browse/latest/south"
+        f"{SITE_BASE}/browse/recently-added",
+        f"{SITE_BASE}/browse/latest/hollywood",
+        f"{SITE_BASE}/browse/latest/bollywood",
+        f"{SITE_BASE}/browse/listings/trending-content",
+        f"{SITE_BASE}/browse/top-rated",
+        f"{SITE_BASE}/browse/latest/south"
     ]
     
     print(f"{Colors.BOLD}{Colors.HEADER}⚡ MoviesBazar ULTRA-FAST ASYNC Scraper Initialized ⚡{Colors.ENDC}")
