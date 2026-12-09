@@ -31,7 +31,7 @@ def get_random_headers():
         "User-Agent": random.choice(user_agents),
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate",  # Crucial: Removed 'br' to prevent Brotli decode errors
+        "Accept-Encoding": "gzip, deflate",
         "Referer": "https://www.moviesbazar.tv/",
         "Origin": "https://www.moviesbazar.tv",
         "Sec-Fetch-Mode": "cors",
@@ -75,7 +75,7 @@ def format_date(raw_date):
     raw_date = str(raw_date).split('T')[0]
     parts = raw_date.split('-')
     if len(parts) == 3 and len(parts[0]) == 4:
-        return f"{parts[2]}-{parts[1]}-{parts[0]}" # Output: DD-MM-YYYY
+        return f"{parts[2]}-{parts[1]}-{parts[0]}"
     return raw_date
 
 def extract_movies_recursive(data, movies):
@@ -122,7 +122,6 @@ def format_movie_data(raw_data, parsed_details, stremio_data, detail_html, categ
     clean_title = re.sub(r'\s*\(\d{4}\)', '', raw_title).strip()
     title = f"{clean_title} ({year})" if year else clean_title
         
-    # Check if a video link exists to ensure the movie is actually playable
     watch_links = parsed_details.get('watchLink') or []
     play_list = parsed_details.get('playList') or []
     streaming_links = watch_links + play_list
@@ -152,11 +151,9 @@ def format_movie_data(raw_data, parsed_details, stremio_data, detail_html, categ
         streams = re.findall(r'(https:\/\/[^"\'\s]+\.(?:m3u8|mp4|mkv)[^"\'\s]*)', unescaped_html, re.IGNORECASE)
         if streams: has_video = True
 
-    # If no video is found anywhere, return None to skip saving this movie
     if not has_video:
         return None
 
-    # Format the rest of the metadata perfectly
     director = parsed_details.get('director') or raw_data.get('director') or stremio_data.get('director') or "Unknown"
     if isinstance(director, list):
         director = ", ".join([str(d.get('name', d)) if isinstance(d, dict) else str(d) for d in director]) if director else "Unknown"
@@ -204,8 +201,8 @@ def format_movie_data(raw_data, parsed_details, stremio_data, detail_html, categ
         "sliderUrl": slider_url,
         "status": "on",
         "storyline": storyline,
-        "streamUrl": movie_url,          # BEST STRATEGY: Save the main page URL instead of temp M3U8
-        "streamType": "live_fetch",      # UNIQUE IDENTIFIER: Generic type for future websites too
+        "streamUrl": movie_url,
+        "streamType": "live_fetch",
         "title": title,
         "headers": {
             "referer": "https://www.moviesbazar.tv/",
@@ -257,6 +254,22 @@ async def process_single_movie(session, url, raw_movie_data, category_name, sema
              log(f"No Video found for: {title_debug} - SKIPPING", Colors.WARNING, "!")
              return None
 
+async def find_dynamic_api_base(session, html):
+    api_base_match = re.search(r'(https://moviesbazar-api-[a-zA-Z0-9-]+\.vercel\.app)', html)
+    if api_base_match:
+        return api_base_match.group(1)
+
+    js_files = re.findall(r'src="(/\_next/static/[^"]+\.js)"', html)
+    for js_path in js_files:
+        js_url = f"https://www.moviesbazar.tv{js_path}"
+        js_res = await fetch_url_async(session, js_url)
+        if not js_res['error'] and js_res['code'] == 200:
+            match = re.search(r'(https://moviesbazar-api-[a-zA-Z0-9-]+\.vercel\.app)', js_res['data'])
+            if match:
+                return match.group(1)
+
+    return "https://moviesbazar-api-v18.vercel.app"
+
 async def scrape_category_async(base_cat_url, session):
     category_name = get_category_name(base_cat_url)
     log(f"STARTING ASYNC SCRAPE: {category_name}", Colors.HEADER, "🚀")
@@ -273,9 +286,7 @@ async def scrape_category_async(base_cat_url, session):
         try: initial_filter = json.loads(filter_match.group(1).replace('\\"', '"'))
         except: pass
 
-    # Dynamically find current API URL
-    api_base_match = re.search(r'(https://moviesbazar-api-[a-zA-Z0-9-]+\.vercel\.app)', html)
-    base_api_url = api_base_match.group(1) if api_base_match else "https://moviesbazar-api-v17.vercel.app"
+    base_api_url = await find_dynamic_api_base(session, html)
 
     api_url = f"{base_api_url}/{api_path}" if api_path.startswith('api/v1/movies/') else f"{base_api_url}/api/v1/movies/{api_path}"
     log(f"Detected Dynamic API: {api_url}", Colors.CYAN, "i")
